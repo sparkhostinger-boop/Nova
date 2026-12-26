@@ -45,19 +45,19 @@ export function Sidebar({ onClose, isCollapsed, toggleCollapse }: { onClose?: ()
   }
 
   return (
-    <div className={`h-full flex flex-col bg-card/80 backdrop-blur-xl border-r border-border transition-all duration-300 z-20 ${isCollapsed ? 'w-20' : 'w-64'}`}>
+    <div className={`h-full flex flex-col bg-[#08080b]/95 backdrop-blur-xl border-r border-white/[0.07] transition-all duration-300 z-20 ${isCollapsed ? 'w-20' : 'w-64'}`}>
       {/* Header */}
-      <div className={`h-14 flex items-center border-b border-border-subtle ${isCollapsed ? 'justify-center' : 'px-6'} flex-shrink-0 relative`}>
+      <div className={`h-14 flex items-center border-b border-white/[0.06] ${isCollapsed ? 'justify-center' : 'px-6'} flex-shrink-0 relative`}>
         {onClose && (
-          <button onClick={onClose} className="md:hidden flex items-center justify-center absolute top-5 right-4 p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors">
+          <button onClick={onClose} className="md:hidden flex items-center justify-center absolute top-3.5 right-3 p-2 text-zinc-400 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors">
             <X size={18} />
           </button>
         )}
         <div className="flex items-center gap-3">
           {panelLogo ? (
-            <img src={panelLogo} alt="Logo" className="w-8 h-8 rounded-lg object-cover flex-shrink-0" />
+            <img src={panelLogo} alt="Logo" className="w-8 h-8 rounded-lg object-cover flex-shrink-0 border border-white/10" />
           ) : (
-            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-600 shadow-sm flex-shrink-0 text-white">
+            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-900 border border-white/15 flex-shrink-0 text-white">
               <Server className="w-4 h-4" />
             </div>
           )}
@@ -88,26 +88,26 @@ export function Sidebar({ onClose, isCollapsed, toggleCollapse }: { onClose?: ()
               className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'px-3'} py-1.5 rounded-md transition-colors group overflow-hidden`}
             >
               {isActive && (
-                <motion.div 
-                  layoutId="activeTabSidebar" 
-                  className="absolute inset-0 bg-muted-hover rounded-lg" 
-                  initial={false} 
-                  transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                <motion.div
+                  layoutId="activeTabSidebar"
+                  className="absolute inset-0 bg-white/[0.08] border border-white/[0.06] rounded-lg"
+                  initial={false}
+                  transition={{ type: "spring", stiffness: 320, damping: 30 }}
                 />
               )}
               {isActive && !isCollapsed && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r-full" />
+                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[2px] h-4 bg-white rounded-r-full" />
               )}
-              <div className={`relative z-10 transition-colors duration-200 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-muted-foreground group-hover:text-foreground'}`}>
+              <div className={`relative z-10 transition-colors duration-150 ${isActive ? 'text-white' : 'text-zinc-400 group-hover:text-white'}`}>
                 {link.icon}
               </div>
               {!isCollapsed && (
                 <div className="ml-3 relative z-10 flex items-center justify-between flex-1">
-                  <span className={`font-medium text-sm transition-colors duration-200 ${isActive ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'}`}>
+                  <span className={`font-medium text-sm transition-colors duration-150 ${isActive ? 'text-white' : 'text-zinc-400 group-hover:text-zinc-100'}`}>
                     {link.name}
                   </span>
                   {(link as any).badge && (
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 dark:text-amber-400 border border-amber-500/30 uppercase tracking-wider leading-none">
+                    <span className="text-[10px] font-medium text-zinc-500">
                       {(link as any).badge}
                     </span>
                   )}
@@ -142,47 +142,47 @@ export function Sidebar({ onClose, isCollapsed, toggleCollapse }: { onClose?: ()
       </nav>
       
       {/* User Profile */}
-      <div className="w-full p-3 border-t border-border-subtle mt-auto bg-transparent">
+      <div className="w-full p-3 border-t border-white/[0.06] mt-auto bg-transparent">
         {isCollapsed ? (
           <div className="flex flex-col gap-2 items-center">
-            <button 
+            <button
               id="sidebar-collapsed-account-btn"
               onClick={() => {
                 if (onClose) onClose();
                 openAccountModal();
-              }} 
-              title="Account Settings" 
-              className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-sm hover:ring-2 hover:ring-indigo-400 transition-all cursor-pointer"
+              }}
+              title="Account Settings"
+              className="w-9 h-9 rounded-full bg-zinc-900 border border-white/15 flex items-center justify-center text-white font-semibold text-sm hover:border-white/30 transition-colors cursor-pointer"
             >
               {user?.username?.[0]?.toUpperCase() || <User size={16} />}
             </button>
-            <button onClick={logout} title="Logout" className="flex items-center justify-center w-full p-2 rounded-lg text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer">
+            <button onClick={logout} title="Logout" className="flex items-center justify-center w-full p-2 rounded-lg text-zinc-400 hover:bg-red-500/10 hover:text-red-400 transition-colors cursor-pointer">
               <LogOut size={18} />
             </button>
           </div>
         ) : (
           <div className="flex items-center justify-between">
-            <button 
+            <button
               id="sidebar-user-account-btn"
               onClick={() => {
                 if (onClose) onClose();
                 openAccountModal();
               }}
-              className="flex items-center gap-3 overflow-hidden text-left p-1.5 -ml-1 rounded-lg hover:bg-muted/70 transition-colors flex-1 group cursor-pointer"
+              className="flex items-center gap-3 overflow-hidden text-left p-1.5 -ml-1 rounded-lg hover:bg-white/[0.05] transition-colors flex-1 group cursor-pointer"
               title="Account Settings (Click to edit username, email & password)"
             >
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-sm flex-shrink-0 group-hover:scale-105 transition-transform">
+              <div className="w-9 h-9 rounded-full bg-zinc-900 border border-white/15 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
                 {user?.username?.[0]?.toUpperCase()}
               </div>
               <div className="truncate">
-                <p className="font-semibold text-foreground text-sm truncate group-hover:text-indigo-400 transition-colors flex items-center gap-1.5">
+                <p className="font-medium text-zinc-100 text-sm truncate group-hover:text-white transition-colors flex items-center gap-1.5">
                   {user?.username}
-                  <Settings size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-indigo-400 shrink-0" />
+                  <Settings size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-400 shrink-0" />
                 </p>
-                <p className="text-xs text-muted-foreground capitalize truncate">{user?.role || "Admin"}</p>
+                <p className="text-xs text-zinc-500 capitalize truncate">{user?.role || "Admin"}</p>
               </div>
             </button>
-            <button onClick={logout} className="p-2 rounded-lg text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors flex-shrink-0 cursor-pointer" title="Logout">
+            <button onClick={logout} className="p-2 rounded-lg text-zinc-400 hover:bg-red-500/10 hover:text-red-400 transition-colors flex-shrink-0 cursor-pointer" title="Logout">
               <LogOut size={18} />
             </button>
           </div>

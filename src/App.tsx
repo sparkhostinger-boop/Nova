@@ -34,11 +34,11 @@ import { TutorialOverlay } from "./components/TutorialOverlay";
 const AdminRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuth();
   if (loading) return (
-    <div className="h-[100dvh] w-full flex items-center justify-center bg-transparent text-foreground">
+    <div className="h-[100dvh] w-full flex items-center justify-center bg-[#050507] text-foreground">
       <motion.div
-        animate={{ scale: [1, 1.2, 1], rotate: [0, 180, 360] }}
-        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-        className="w-16 h-16 border-4 border-indigo-500 border-t-transparent rounded-full"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
+        className="w-10 h-10 border-2 border-white/15 border-t-white rounded-full"
       />
     </div>
   );
@@ -50,11 +50,11 @@ const AdminRoute = ({ children }: { children: React.ReactNode }) => {
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuth();
   if (loading) return (
-    <div className="h-[100dvh] w-full flex items-center justify-center bg-transparent text-foreground">
+    <div className="h-[100dvh] w-full flex items-center justify-center bg-[#050507] text-foreground">
       <motion.div
-        animate={{ scale: [1, 1.2, 1], rotate: [0, 180, 360] }}
-        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-        className="w-16 h-16 border-4 border-indigo-500 border-t-transparent rounded-full"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
+        className="w-10 h-10 border-2 border-white/15 border-t-white rounded-full"
       />
     </div>
   );

@@ -17,6 +17,7 @@ export default function AdminServers() {
   const [ram, setRam] = useState("");
   const [cpu, setCpu] = useState("");
   const [disk, setDisk] = useState("");
+  const [allocationLimit, setAllocationLimit] = useState("0");
   
   const [suspendingServer, setSuspendingServer] = useState<any>(null);
   const [suspendDuration, setSuspendDuration] = useState("null");
@@ -50,7 +51,8 @@ export default function AdminServers() {
       await axios.put(`/api/servers/${editingServer.id}/resources`, {
         ram: Number(ram),
         cpu: Number(cpu),
-        disk: Number(disk)
+        disk: Number(disk),
+        allocationLimit: Math.max(0, Math.floor(Number(allocationLimit) || 0))
       });
       setEditingServer(null);
       fetchData();
@@ -135,6 +137,7 @@ export default function AdminServers() {
                   setRam={setRam} 
                   setCpu={setCpu} 
                   setDisk={setDisk} 
+                  setAllocationLimit={setAllocationLimit}
                   setSuspendingServer={setSuspendingServer} 
                   setSuspendDuration={setSuspendDuration} 
                   setDeletingServer={setDeletingServer} 
@@ -181,6 +184,11 @@ export default function AdminServers() {
                   <div>
                     <label className="block text-sm text-muted-foreground mb-1">Disk (GB)</label>
                     <input type="number" value={disk} onChange={e => setDisk(e.target.value)} required min="1" className="w-full bg-muted border border-border rounded-lg p-2 text-foreground outline-none" />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-muted-foreground mb-1">Additional Allocations Limit (Extra Ports)</label>
+                    <input type="number" value={allocationLimit} onChange={e => setAllocationLimit(e.target.value)} min="0" max="1000" className="w-full bg-muted border border-border rounded-lg p-2 text-foreground outline-none font-mono" />
+                    <p className="text-[11px] text-muted-foreground mt-1">Extra ports users can assign for proxy, Geyser, voice chat, or plugins. 0 = primary port only.</p>
                   </div>
                 </div>
                 <div className="flex justify-end gap-3">
@@ -256,7 +264,7 @@ export default function AdminServers() {
 }
 
 
-function ActionMenu({ server, setEditingServer, setRam, setCpu, setDisk, setSuspendingServer, setSuspendDuration, setDeletingServer }: any) {
+function ActionMenu({ server, setEditingServer, setRam, setCpu, setDisk, setAllocationLimit, setSuspendingServer, setSuspendDuration, setDeletingServer }: any) {
   const [open, setOpen] = useState(false);
   
   // Close when clicking outside
@@ -292,6 +300,7 @@ function ActionMenu({ server, setEditingServer, setRam, setCpu, setDisk, setSusp
                 setRam(server.ram.toString());
                 setCpu(server.cpu.toString());
                 setDisk(server.disk.toString());
+                setAllocationLimit(String(server.allocationLimit ?? 0));
                 setOpen(false);
               }}
               className="flex items-center px-3 py-2 text-sm text-foreground-muted hover:bg-muted hover:text-foreground transition-colors text-left"

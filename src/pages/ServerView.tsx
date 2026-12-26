@@ -19,6 +19,7 @@ import ModManager from "../components/ModManager";
 import SubUsersManager from "../components/SubUsersManager";
 import PlayerManager from "../components/PlayerManager";
 import ServerSFTP from "../components/ServerSFTP";
+import ServerNetwork from "../components/ServerNetwork";
 import PlayitTunnel from "./PlayitTunnel";
 import { useSettings } from "../context/SettingsContext";
 import { useAuth } from "../context/AuthContext";
@@ -123,7 +124,8 @@ export default function ServerView() {
     { name: 'File Manager', path: `/servers/${id}/files`, icon: <Folder size={20} /> },
     { name: 'Player Manager', path: `/servers/${id}/players`, icon: <Users size={20} /> },
     { name: 'Properties', path: `/servers/${id}/properties`, icon: <Sliders size={20} /> },
-    { name: 'SFTP Details', path: `/servers/${id}/sftp`, icon: <Network size={20} /> },
+    { name: 'Network', path: `/servers/${id}/network`, icon: <Network size={20} /> },
+    { name: 'SFTP Details', path: `/servers/${id}/sftp`, icon: <ServerIcon size={20} /> },
     { name: 'Sub-Users', path: `/servers/${id}/subusers`, icon: <Shield size={20} /> },
     { name: 'Plugins', path: `/servers/${id}/plugins`, icon: <Puzzle size={20} /> },
     { name: 'Mods', path: `/servers/${id}/mods`, icon: <Plug size={20} /> },
@@ -145,7 +147,7 @@ export default function ServerView() {
   };
 
   return (
-    <div className="flex h-[100dvh] w-full bg-zinc-950 text-[#e9eaee] font-sans overflow-hidden">
+    <div className="flex h-[100dvh] w-full bg-[#050507] text-[#e9eaee] font-sans overflow-hidden">
       
       {/* Mobile Sidebar Backdrop Overlay */}
       <AnimatePresence>
@@ -263,7 +265,7 @@ export default function ServerView() {
       </div>
 
       {/* Desktop Server Management Sidebar (Visible on md and larger) */}
-      <aside className="hidden md:flex w-[240px] flex-col h-full bg-[#0d0f14] border-r border-zinc-800/80 relative shrink-0 z-30 select-none">
+      <aside className="hidden md:flex w-[240px] flex-col h-full bg-[#08080b] border-r border-white/[0.07] relative shrink-0 z-30 select-none">
         
         {/* Top: Back to Dashboard & Server Info */}
         <div className="p-3.5 pb-2.5 border-b border-zinc-800/60 flex flex-col gap-2.5">
@@ -323,18 +325,15 @@ export default function ServerView() {
               <Link
                 key={tab.name}
                 to={tab.path}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all font-medium text-xs
-                  ${isActive 
-                    ? 'bg-rose-500/15 border border-rose-500/30 text-white shadow-sm font-semibold' 
-                    : 'text-zinc-300 hover:text-white hover:bg-zinc-800/60 border border-transparent'}`}
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-colors font-medium text-xs
+                  ${isActive
+                    ? 'bg-white/[0.08] border border-white/[0.10] text-white font-semibold'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.04] border border-transparent'}`}
               >
-                <div className={`shrink-0 ${isActive ? 'text-rose-400' : 'text-zinc-400'}`}>
+                <div className={`shrink-0 ${isActive ? 'text-white' : 'text-zinc-400'}`}>
                   {React.cloneElement(tab.icon, { size: 16 })}
                 </div>
                 <span className="truncate">{tab.name}</span>
-                {isActive && (
-                  <span className="ml-auto w-1.5 h-1.5 rounded-full bg-rose-400" />
-                )}
               </Link>
             );
           })}
@@ -364,7 +363,7 @@ export default function ServerView() {
 
       {/* Main Content Area */}
       
-      <div className="flex-1 flex flex-col h-[100dvh] overflow-hidden min-w-0 relative bg-zinc-950">
+      <div className="flex-1 flex flex-col h-[100dvh] overflow-hidden min-w-0 relative bg-[#050507]">
         <style dangerouslySetInnerHTML={{__html: `
           .server-bg-grid {
               position:absolute; inset:0; z-index:0; pointer-events:none;
@@ -437,6 +436,7 @@ export default function ServerView() {
               <Route path="/" element={<ServerConsole serverId={id!} server={server} />} />
               <Route path="/players" element={<PlayerManager serverId={id!} />} />
               <Route path="/properties" element={<ServerProperties serverId={id!} />} />
+              <Route path="/network" element={<ServerNetwork serverId={id!} server={server} onServerUpdated={fetchServer} />} />
               <Route path="/files" element={<FileManager serverId={id!} />} />
               <Route path="/sftp" element={<ServerSFTP serverId={id!} server={server} />} />
               <Route path="/subusers" element={<SubUsersManager serverId={id!} />} />

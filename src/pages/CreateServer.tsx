@@ -108,6 +108,7 @@ export default function CreateServer() {
   const [disk, setDisk] = useState<string>("10");
 
   const [port, setPort] = useState<string>("25565");
+  const [allocationLimit, setAllocationLimit] = useState<string>("0");
   const [ipAlias, setIpAlias] = useState<string>("");
   const [owner, setOwner] = useState("");
   const [nodeId, setNodeId] = useState("local");
@@ -182,10 +183,14 @@ export default function CreateServer() {
 
   const selectedEgg = eggs.find(e => e.id === selectedEggId) || eggs[0] || null;
 
-  const isMinecraft = 
-    type === "PAPER" || 
-    type === "FORGE" || 
-    type === "FABRIC" || 
+  const isMinecraft =
+    type === "PAPER" ||
+    type === "SPIGOT" ||
+    type === "BUKKIT" ||
+    type === "PURPUR" ||
+    type === "VANILLA" ||
+    type === "FORGE" ||
+    type === "FABRIC" ||
     (type === "CUSTOM" && selectedEgg && (
       (selectedEgg.category || "").toLowerCase().includes("minecraft") ||
       (selectedEgg.name || "").toLowerCase().includes("minecraft") ||
@@ -327,6 +332,7 @@ export default function CreateServer() {
         cpu: Number(cpu),
         disk: Number(disk),
         port: Number(port),
+        allocationLimit: Math.max(0, Math.floor(Number(allocationLimit) || 0)),
         ipAlias,
         type,
         version: isVmServer ? (osDistro || version) : version,
@@ -1352,17 +1358,44 @@ export default function CreateServer() {
                     </div>
                     
                     <div className="pt-2">
-                      <div className="bg-muted border border-border rounded-xl p-4 flex items-center justify-between">
+                      <div
+                        role="switch"
+                        aria-checked={cracked}
+                        tabIndex={0}
+                        onClick={() => setCracked((prev) => !prev)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setCracked((prev) => !prev);
+                          }
+                        }}
+                        className={`rounded-xl p-4 flex items-center justify-between gap-4 border transition-colors cursor-pointer ${
+                          cracked
+                            ? "bg-red-500/10 border-red-500/40"
+                            : "bg-muted border-border hover:border-white/20"
+                        }`}
+                      >
                         <div>
-                          <h4 className="font-bold text-foreground flex items-center"><Unlock className="w-4 h-4 mr-2 text-red-400" /> Cracked Mode</h4>
-                          <p className="text-xs text-muted-foreground mt-1">Allow players without a premium Minecraft account to join (online-mode=false).</p>
+                          <h4 className="font-semibold text-foreground flex items-center gap-2">
+                            <Unlock className={`w-4 h-4 ${cracked ? "text-red-400" : "text-zinc-400"}`} />
+                            <span>Cracked Mode</span>
+                            <span className={`text-xs font-normal ${cracked ? "text-red-300" : "text-zinc-500"}`}>
+                              {cracked ? "· Enabled" : "· Disabled"}
+                            </span>
+                          </h4>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Allow players without a premium Minecraft account to join (online-mode={cracked ? "false" : "true"}).
+                          </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setCracked(!cracked)}
-                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${cracked ? 'bg-red-500' : 'bg-muted-hover border border-border'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCracked((prev) => !prev);
+                          }}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${cracked ? "bg-red-500" : "bg-zinc-700"}`}
                         >
-                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${cracked ? 'translate-x-6' : 'translate-x-1'}`} />
+                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${cracked ? "translate-x-6" : "translate-x-1"}`} />
                         </button>
                       </div>
                     </div>
@@ -1615,6 +1648,23 @@ export default function CreateServer() {
                   />
                   <p className="text-[11px] text-muted-foreground mt-2">
                     {isMinecraft ? "Minecraft default is 25565. Bedrock default is 19132." : "Default SSH port is 2222. Web services default is 8080."}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-foreground-muted mb-2 flex items-center">
+                    <Network className="w-4 h-4 mr-2 text-zinc-400" /> Additional Allocations Limit
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={allocationLimit}
+                    onChange={(e) => setAllocationLimit(e.target.value)}
+                    className="w-full bg-muted-subtle border border-border focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400/30 rounded-xl px-4 py-2 text-foreground transition-all shadow-inner outline-none font-mono"
+                  />
+                  <p className="text-[11px] text-muted-foreground mt-2">
+                    Extra ports the user can assign in Network (for proxy, Geyser, voice chat, Dynmap). Set 0 for primary port only.
                   </p>
                 </div>
 

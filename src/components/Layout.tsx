@@ -74,7 +74,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   
   if (isServerView) {
     return (
-      <div className="flex h-[100dvh] w-full bg-transparent text-foreground font-sans overflow-hidden selection:bg-indigo-500/30">
+      <div className="flex h-[100dvh] w-full bg-transparent text-foreground font-sans overflow-hidden selection:bg-white/20">
         <main className="flex-1 w-full h-full relative z-10 overflow-hidden">
           {children}
         </main>
@@ -83,7 +83,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className={`flex h-[100dvh] w-full bg-transparent text-foreground font-sans overflow-hidden selection:bg-indigo-500/30`}>
+    <div className={`flex h-[100dvh] w-full bg-transparent text-foreground font-sans overflow-hidden selection:bg-white/20`}>
       {/* Mobile Sidebar Overlay */}
       {mobileOpen && (
         <div 
@@ -107,7 +107,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Top Header */}
-        <header className="h-14 flex items-center justify-between px-4 sm:px-6 bg-card/80 backdrop-blur-xl border-b border-border-subtle relative z-10 flex-shrink-0">
+        <header className="h-14 flex items-center justify-between px-4 sm:px-6 bg-[#08080b]/90 backdrop-blur-xl border-b border-white/[0.06] relative z-10 flex-shrink-0">
           <div className="flex items-center gap-4">
             <button onClick={() => setMobileOpen(true)} className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors">
               <Menu size={20} />
@@ -144,10 +144,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <button
               id="header-user-account-btn"
               onClick={openAccountModal}
-              className="flex items-center gap-2 p-1.5 sm:px-2.5 sm:py-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-all text-xs font-medium border border-border/40 hover:border-border cursor-pointer group"
+              className="flex items-center gap-2 p-1.5 sm:px-2.5 sm:py-1 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors text-xs font-medium border border-white/[0.08] hover:border-white/[0.16] cursor-pointer group"
               title="Account Settings (Change Username, Email, Password)"
             >
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+              <div className="w-6 h-6 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-white text-[11px] font-semibold shrink-0">
                 {user?.username?.[0]?.toUpperCase() || <User size={13} />}
               </div>
               <span className="hidden sm:inline font-medium text-xs max-w-[100px] truncate">{user?.username}</span>

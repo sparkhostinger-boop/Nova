@@ -128,12 +128,10 @@ function RowMetric({ icon: Icon, value, subtext, color }: { icon: any, value: Re
 function StatusBadge({ status }: { status?: ServerStatus }) {
   const online = isOnline(status);
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase ring-1 ${
-      online 
-        ? 'bg-emerald-500/10 text-emerald-400 ring-emerald-500/20' 
-        : 'bg-zinc-500/10 text-zinc-400 ring-zinc-500/20'
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium capitalize ${
+      online ? 'text-emerald-400' : 'text-zinc-400'
     }`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${online ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-400'}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${online ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
       {status || 'offline'}
     </span>
   );
@@ -149,15 +147,15 @@ const ServerCard = memo(function ServerCard({ server }: { server: ServerRecord }
   const content = (
     <div className="flex items-center justify-between gap-4 w-full py-1">
       <div className="flex items-center gap-4">
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isOnline(server.status) ? 'bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20' : 'bg-muted text-muted-foreground ring-1 ring-border'}`}>
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${isOnline(server.status) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/[0.04] text-zinc-400 border-white/[0.08]'}`}>
           <ServerIcon className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="text-base font-bold text-foreground group-hover:text-indigo-400 transition-colors">
+          <h2 className="text-base font-semibold text-zinc-100 group-hover:text-white transition-colors">
             {server.name}
           </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {server.version ? `${server.type || 'Minecraft'} ${server.version}` : 'Game server instance'}
+          <p className="text-xs text-zinc-400 mt-0.5">
+            {server.version ? `${server.type || 'Minecraft'} ${server.version}` : 'Server instance'}
           </p>
         </div>
       </div>
@@ -194,7 +192,7 @@ const ServerCard = memo(function ServerCard({ server }: { server: ServerRecord }
       ) : (
         <Link
           to={`/servers/${server.id}`}
-          className="group relative block overflow-hidden rounded-2xl border border-border-subtle bg-card/70 backdrop-blur-md p-5 transition-all duration-200 hover:border-indigo-500/40 hover:bg-card hover:shadow-lg hover:shadow-indigo-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50"
+          className="group relative block overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0c0f]/90 backdrop-blur-md p-5 transition-all duration-200 hover:border-white/[0.20] hover:bg-[#111115] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25"
         >
           {isPaper && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 group-hover:opacity-35 transition-opacity z-0">
@@ -289,27 +287,27 @@ export default function ServerList() {
     >
       <div className="relative mx-auto max-w-7xl px-4 py-6 md:px-5 md:py-8">
         {/* 8.4a · Header */}
-        <header className="mb-4 flex flex-col gap-4 pb-2 sm:flex-row sm:items-center sm:justify-between">
+        <header className="mb-6 flex flex-col gap-4 pb-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
              <button
                id="serverlist-user-profile-btn"
                onClick={openAccountModal}
-               className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-card/70 hover:bg-card border border-border-subtle hover:border-indigo-500/50 text-foreground transition-all text-xs font-medium shadow-sm cursor-pointer group"
+               className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#0c0c0f] hover:bg-[#121216] border border-white/[0.08] hover:border-white/[0.18] text-zinc-100 transition-colors text-xs font-medium cursor-pointer group"
                title="Account Settings (Click to change username, email or password)"
              >
-               <div className="w-5 h-5 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[10px] font-bold shadow-sm group-hover:scale-105 transition-transform">
+               <div className="w-5 h-5 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-white text-[10px] font-semibold">
                  {user?.username?.[0]?.toUpperCase() || <User size={12} />}
                </div>
-               <span className="font-semibold">{user?.username}</span>
-               <span className="text-[10px] text-muted-foreground group-hover:text-indigo-400 font-normal border-l border-border-subtle pl-2">Account</span>
+               <span className="font-medium">{user?.username}</span>
+               <span className="text-[11px] text-zinc-500 group-hover:text-zinc-300 font-normal border-l border-white/[0.08] pl-2">Account</span>
              </button>
           </div>
-          
-          <div className="flex items-center gap-3 self-end sm:self-auto text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-             SHOWING YOUR SERVERS
-             <div className="w-10 h-5 bg-indigo-500 rounded-full flex items-center p-0.5 shadow-inner">
-               <div className="w-4 h-4 bg-white rounded-full translate-x-5 shadow-sm" />
-             </div>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-zinc-400">
+            <span className="tabular-nums font-medium text-zinc-200">{onlineCount}</span>
+            <span>of</span>
+            <span className="tabular-nums font-medium text-zinc-200">{servers.length}</span>
+            <span>online</span>
           </div>
         </header>
 

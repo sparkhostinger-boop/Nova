@@ -24,9 +24,9 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   return (
     <div className="flex h-[100dvh] w-full bg-transparent text-foreground font-sans overflow-hidden flex-col">
       {/* Top Navbar */}
-      <header className="h-16 flex items-center justify-between px-6 bg-[#21242d] border-b border-border-subtle shadow-md relative z-20 flex-shrink-0">
+      <header className="h-16 flex items-center justify-between px-6 bg-[#08080b]/92 backdrop-blur-xl border-b border-white/[0.07] relative z-20 flex-shrink-0">
         <div className="flex items-center gap-4">
-          <Link to="/" className="text-xl font-bold text-white tracking-wide hover:text-indigo-400 transition-colors">
+          <Link to="/" className="text-lg font-display font-semibold text-white tracking-tight hover:text-zinc-300 transition-colors whitespace-nowrap shrink-0">
             {panelName}
           </Link>
         </div>
@@ -53,10 +53,10 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 
           <GlobalSearchModal />
           
-          <div className="h-16 flex items-center gap-4 sm:gap-6 border-l border-border/20 pl-4 sm:pl-6 border-r pr-4 sm:pr-6">
-            <Link to="/" className="text-muted-foreground hover:text-white transition-colors relative group">
-              <Layers size={20} className={location.pathname === '/' ? "text-indigo-400" : ""} />
-              {location.pathname === '/' && <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 w-8 h-1 bg-indigo-500 rounded-t-lg" />}
+          <div className="h-16 flex items-center gap-4 sm:gap-6 border-l border-white/[0.07] pl-4 sm:pl-6 border-r pr-4 sm:pr-6">
+            <Link to="/" className="text-zinc-400 hover:text-white transition-colors relative group">
+              <Layers size={19} className={location.pathname === '/' ? "text-white" : ""} />
+              {location.pathname === '/' && <div className="absolute -bottom-[22px] left-1/2 -translate-x-1/2 w-6 h-[2px] bg-white rounded-t" />}
             </Link>
             <button 
               id="client-header-account-btn"

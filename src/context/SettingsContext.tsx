@@ -100,7 +100,7 @@ export const SettingsProvider = ({ children }: { children: React.ReactNode }) =>
       }
     } else {
       // Default fallback if no custom logo is set
-      link.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%234f46e5%22/><text x=%2250%22 y=%2264%22 font-size=%2238%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22 font-weight=%22bold%22>NOVA</text></svg>";
+      link.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230c0c0f%22 stroke=%22%23ffffff%22 stroke-opacity=%220.2%22 stroke-width=%224%22/><text x=%2250%22 y=%2263%22 font-size=%2236%22 text-anchor=%22middle%22 fill=%22%23f4f4f5%22 font-family=%22sans-serif%22 font-weight=%22bold%22>N</text></svg>";
     }
   }, [panelLogo]);
 

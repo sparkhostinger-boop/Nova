@@ -4,7 +4,7 @@ import { LoadingOverlay } from "../components/LoadingOverlay";
 import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
 import { useNavigate, Link, useLocation } from "react-router-dom";
-import { SkipForward } from "lucide-react";
+import { SkipForward, Eye, EyeOff, Server, ArrowRight, CheckCircle2 } from "lucide-react";
 import gsap from "gsap";
 import axios from "axios";
 import { initializeApp, getApps, getApp } from "firebase/app";
@@ -15,13 +15,14 @@ import "./Login.css";
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const location = useLocation();
   const { login } = useAuth();
 
-  const { 
-    panelName, enableLoginAnimation, enableRegistration,
+  const {
+    panelName, panelLogo, enableLoginAnimation, enableRegistration,
     enableGoogleLogin, firebaseApiKey, firebaseAuthDomain, firebaseProjectId,
     firebaseStorageBucket, firebaseMessagingSenderId, firebaseAppId, addons
   } = useSettings();
@@ -54,9 +55,9 @@ export default function Login() {
   useEffect(() => {
     let ctx = gsap.context(() => {
       if (hasSeenIntro) {
-        gsap.set('.login-card', { autoAlpha: 1, scale: 1, rotationX: 0, y: 0 });
+        gsap.set(".login-card", { autoAlpha: 1, scale: 1, rotationX: 0, y: 0 });
       } else {
-        gsap.set('.login-card', { autoAlpha: 0, scale: 0.8, rotationX: 20, y: 40 });
+        gsap.set(".login-card", { autoAlpha: 0, scale: 0.94, y: 24 });
       }
     });
     return () => ctx.revert();
@@ -79,14 +80,13 @@ export default function Login() {
         sessionStorage.setItem("auth_intro_seen", "true");
         localStorage.setItem("auth_intro_seen", "true");
       } catch (e) {}
-      gsap.to('.login-card', {
+      gsap.to(".login-card", {
         autoAlpha: 1,
         y: 0,
         scale: 1,
         rotationX: 0,
-        z: 0,
-        duration: hasSeenIntro ? 0.2 : 1,
-        ease: 'power3.out'
+        duration: hasSeenIntro ? 0.25 : 0.7,
+        ease: "power3.out"
       });
       if (videoRef.current) {
         videoRef.current.loop = true;
@@ -101,11 +101,9 @@ export default function Login() {
     const y = (e.clientY / window.innerHeight - 0.5) * 2;
 
     gsap.to(".login-card", {
-      x: x * 15,
-      y: y * 15,
-      rotationY: x * 8,
-      rotationX: -y * 8,
-      duration: 0.8,
+      x: x * 4,
+      y: y * 4,
+      duration: 0.9,
       ease: "power2.out",
       overwrite: "auto"
     });
@@ -114,7 +112,7 @@ export default function Login() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAntibotEnabled && !captchaCompleted) {
-      setError("Please complete the security CAPTCHA verification.");
+      setError("Please complete the security verification first.");
       return;
     }
     setIsLoading(true);
@@ -196,151 +194,171 @@ export default function Login() {
         src="/loginregister.mp4"
         onEnded={() => setIntroDone(true)}
         onError={() => setIntroDone(true)}
-        className="absolute inset-0 w-full h-full object-cover z-0"
+        className="fixed inset-0 w-full h-full object-cover z-0"
       />
-      <div className={`absolute inset-0 transition-opacity duration-1000 z-0 pointer-events-none ${introDone ? 'bg-black/50 backdrop-blur-[2px]' : 'bg-black/20'}`} />
+      <div className={`auth-scrim ${introDone ? "auth-scrim--active" : ""}`} />
+      <div className="auth-grid" />
 
       {!introDone && (
         <button
           type="button"
           onClick={() => setIntroDone(true)}
-          className="skip-video-corner-btn group"
+          className="skip-video-corner-btn"
           title="Skip intro video"
         >
-          <SkipForward className="w-4 h-4 text-white/90 group-hover:translate-x-0.5 transition-transform" />
+          <SkipForward className="w-4 h-4 text-zinc-200" />
           <span>Skip Video</span>
         </button>
       )}
 
       <div className="login-card">
-        <h2 className="login-title">{panelName} Login</h2>
-        <p className="login-subtitle">Welcome to the panel</p>
-        
+        <div className="auth-header">
+          {panelLogo ? (
+            <img
+              src={panelLogo}
+              alt={panelName || "Nova Panel"}
+              className="w-11 h-11 rounded-xl object-cover mb-4 border border-white/10"
+            />
+          ) : (
+            <div className="auth-brand-mark">
+              <Server className="w-5 h-5" />
+            </div>
+          )}
+          <h1 className="login-title">{panelName || "Nova Panel"}</h1>
+          <p className="login-subtitle">Sign in to manage your servers</p>
+        </div>
+
         <form onSubmit={handleLogin} className="login-form">
           {error && <div className="login-error">{error}</div>}
-          
-          <div className="input-group">
-            <i className="ri-user-line input-icon"></i>
-            <input 
-              type="text" 
-              name="username" 
-              required 
-              placeholder="Username" 
-              className="login-input" 
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
+
+          <div className="auth-field">
+            <label htmlFor="login-username" className="auth-label">Username</label>
+            <div className="input-group">
+              <i className="ri-user-line input-icon"></i>
+              <input
+                id="login-username"
+                type="text"
+                name="username"
+                required
+                autoComplete="username"
+                placeholder="Enter username"
+                className="login-input"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+            </div>
           </div>
-          
-          <div className="input-group">
-            <i className="ri-lock-line input-icon"></i>
-            <input 
-              type="password" 
-              name="password" 
-              required 
-              placeholder="Password" 
-              className="login-input" 
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+
+          <div className="auth-field">
+            <label htmlFor="login-password" className="auth-label">Password</label>
+            <div className="input-group">
+              <i className="ri-lock-line input-icon"></i>
+              <input
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                name="password"
+                required
+                autoComplete="current-password"
+                placeholder="Enter password"
+                className="login-input login-input--with-toggle"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="input-toggle-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           {isAntibotEnabled && !captchaCompleted && (
-            <div className="bg-zinc-900/80 border border-zinc-700/50 rounded-xl p-4 flex flex-col items-center justify-center gap-3">
-              <div className="text-sm text-zinc-300 font-medium tracking-wide">Security Check required</div>
-              <button 
-                type="button" 
+            <div className="auth-captcha-box">
+              <span className="text-sm text-zinc-300">Complete the security check to continue</span>
+              <button
+                type="button"
                 onClick={() => setShowCaptcha(true)}
-                className="w-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-lg py-2 transition-all font-semibold"
+                className="auth-captcha-btn"
               >
-                Click to verify
+                Verify
               </button>
             </div>
           )}
 
           {isAntibotEnabled && captchaCompleted && (
-             <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-center gap-2 text-emerald-400 text-sm font-semibold">
-               <i className="ri-checkbox-circle-fill text-lg"></i> Verification Complete
-             </div>
+            <div className="login-success flex items-center justify-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Security verification complete</span>
+            </div>
           )}
 
-          <button type="submit" className="login-button" disabled={isLoading || (isAntibotEnabled && !captchaCompleted)}>
-            {isLoading ? "Authenticating..." : "Sign In"}
+          <button
+            type="submit"
+            className="login-button"
+            disabled={isLoading || (isAntibotEnabled && !captchaCompleted)}
+          >
+            <span>{isLoading ? "Signing in..." : "Sign in"}</span>
+            {!isLoading && <ArrowRight className="w-4 h-4" />}
           </button>
         </form>
 
         {enableGoogleLogin && (
-          <div style={{ marginTop: "1rem" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.8rem", margin: "0.8rem 0" }}>
-              <div style={{ flex: 1, height: "1px", background: "rgba(255, 255, 255, 0.2)" }} />
-              <span style={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.6)", textTransform: "uppercase", letterSpacing: "1px" }}>OR</span>
-              <div style={{ flex: 1, height: "1px", background: "rgba(255, 255, 255, 0.2)" }} />
+          <div>
+            <div className="auth-divider">
+              <div className="auth-divider-line" />
+              <span className="auth-divider-text">or</span>
+              <div className="auth-divider-line" />
             </div>
 
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={isLoading}
-              style={{
-                width: "100%",
-                padding: "0.75rem 1rem",
-                borderRadius: "0.75rem",
-                border: "1px solid rgba(255, 255, 255, 0.25)",
-                background: "rgba(255, 255, 255, 0.12)",
-                backdropFilter: "blur(10px)",
-                color: "#fff",
-                fontWeight: 600,
-                fontSize: "0.95rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "0.75rem",
-                cursor: "pointer",
-                transition: "all 0.2s ease"
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255, 255, 255, 0.22)")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255, 255, 255, 0.12)")}
+              className="auth-secondary-btn"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24">
+              <svg width="18" height="18" viewBox="0 0 24 24">
                 <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.3 9 5 12 5z"/>
                 <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"/>
                 <path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.3 0 15s.7 5.3 1.9 7.7l3.7-2.9z"/>
                 <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.3-6.4-5.2L1.9 16C3.7 19.7 7.5 22.3 12 23z"/>
               </svg>
-              Sign in with Google
+              <span>Continue with Google</span>
             </button>
           </div>
         )}
 
         {enableRegistration !== false && (
-          <div style={{ marginTop: "1.2rem", textAlign: "center", fontSize: "0.9rem", color: "rgba(255, 255, 255, 0.8)" }}>
+          <div className="auth-footer">
             Don't have an account?{" "}
-            <Link 
-              to="/register" 
+            <Link
+              to="/register"
               state={{ skipIntro: true }}
               onClick={() => {
-                try { 
-                  sessionStorage.setItem("auth_intro_seen", "true"); 
-                  localStorage.setItem("auth_intro_seen", "true"); 
+                try {
+                  sessionStorage.setItem("auth_intro_seen", "true");
+                  localStorage.setItem("auth_intro_seen", "true");
                 } catch (e) {}
               }}
-              style={{ color: "#fff", fontWeight: 600, textDecoration: "underline" }}
+              className="auth-footer-link"
             >
-              Register
+              Create account
             </Link>
           </div>
         )}
       </div>
 
       {showCaptcha && (
-        <CaptchaModal 
-          mode={addons?.antibot?.captchaMode || "Random"} 
-          onSuccess={() => { setCaptchaCompleted(true); setShowCaptcha(false); }} 
-          onClose={() => setShowCaptcha(false)} 
+        <CaptchaModal
+          mode={addons?.antibot?.captchaMode || "Random"}
+          onSuccess={() => { setCaptchaCompleted(true); setShowCaptcha(false); }}
+          onClose={() => setShowCaptcha(false)}
         />
       )}
-      
-      {isLoading && <LoadingOverlay message="Authenticating..." />}
+
+      {isLoading && <LoadingOverlay message="Signing in..." />}
     </div>
   );
 }

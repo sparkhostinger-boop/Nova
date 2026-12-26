@@ -9,7 +9,10 @@ export type AuditAction =
   | "SERVER_DELETE"
   | "SERVER_CREATE"
   | "SERVER_COMMAND"
-  | "BACKUP_DELETE";
+  | "BACKUP_DELETE"
+  | "NETWORK_ALLOCATION_ADD"
+  | "NETWORK_ALLOCATION_PRIMARY"
+  | "NETWORK_ALLOCATION_DELETE";
 
 export interface AuditLogEntry {
   id: string;

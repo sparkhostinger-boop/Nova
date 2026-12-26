@@ -26,6 +26,68 @@ export const isLinuxServer = (server: any): boolean => {
   );
 };
 
+export const isMinecraftJavaServer = (server: any): boolean => {
+  if (!server || isLinuxServer(server)) return false;
+  const t = String(server.type || "").toUpperCase();
+  if (["VELOCITY", "BUNGEECORD", "WATERFALL"].includes(t)) return false;
+  if (["PAPER", "SPIGOT", "BUKKIT", "PURPUR", "VANILLA", "FORGE", "FABRIC"].includes(t)) return true;
+  const img = String(server.dockerImage || "").toLowerCase();
+  const egg = String(server.eggName || "").toLowerCase();
+  return img.includes("itzg/minecraft-server") || egg.includes("paper") || egg.includes("purpur") || egg.includes("minecraft");
+};
+
+export const readServerPropertiesValue = async (serverId: string, key: string): Promise<string | null> => {
+  try {
+    const propsPath = path.join(process.cwd(), ".data", "servers", serverId, "server.properties");
+    if (!(await fs.pathExists(propsPath))) return null;
+    const content = await fs.readFile(propsPath, "utf-8");
+    const targetKey = key.toLowerCase();
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const idx = line.indexOf("=");
+      if (idx === -1) continue;
+      const k = line.slice(0, idx).trim().toLowerCase();
+      if (k === targetKey) {
+        return line.slice(idx + 1).trim();
+      }
+    }
+  } catch (e) {}
+  return null;
+};
+
+export const ensureServerPropertiesKey = async (serverDir: string, updates: Record<string, string>) => {
+  const propsPath = path.join(serverDir, "server.properties");
+  await fs.ensureDir(serverDir);
+  if (!(await fs.pathExists(propsPath))) {
+    const lines = Object.entries(updates).map(([k, v]) => `${k}=${v}`);
+    await fs.writeFile(propsPath, lines.join("\n") + "\n", "utf-8");
+    return;
+  }
+  const content = await fs.readFile(propsPath, "utf-8");
+  const lines = content.split(/\r?\n/);
+  const seen = new Set<string>();
+  const nextLines = lines.map((rawLine) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) return rawLine;
+    const idx = rawLine.indexOf("=");
+    if (idx === -1) return rawLine;
+    const k = rawLine.slice(0, idx).trim();
+    const matchKey = Object.keys(updates).find((uk) => uk.toLowerCase() === k.toLowerCase());
+    if (matchKey) {
+      seen.add(matchKey);
+      return `${k}=${updates[matchKey]}`;
+    }
+    return rawLine;
+  });
+  for (const [k, v] of Object.entries(updates)) {
+    if (!seen.has(k)) {
+      nextLines.push(`${k}=${v}`);
+    }
+  }
+  await fs.writeFile(propsPath, nextLines.join("\n").replace(/\n+$/, "\n"), "utf-8");
+};
+
 const getSocketPath = () => {
   if (process.platform === 'win32') return '//./pipe/docker_engine';
   if (process.env.DOCKER_SOCKET_PATH && fs.existsSync(process.env.DOCKER_SOCKET_PATH)) {
@@ -233,6 +295,33 @@ export const createServerContainer = async (serverData: any, nodeId?: string) =>
   const serverDir = path.join(process.cwd(), ".data", "servers", serverData.id);
   await fs.ensureDir(serverDir);
 
+  const isMcJava = isMinecraftJavaServer(serverData);
+  const existingOnlineMode = isMcJava ? await readServerPropertiesValue(serverData.id, "online-mode") : null;
+  const existingMotd = isMcJava ? await readServerPropertiesValue(serverData.id, "motd") : null;
+
+  const isCrackedRequested = serverData.cracked === true || serverData.cracked === "true";
+  const resolvedOnlineMode =
+    existingOnlineMode !== null
+      ? (existingOnlineMode.toLowerCase() === "false" ? "false" : "true")
+      : (isCrackedRequested ? "false" : "true");
+
+  if (isMcJava) {
+    const propsUpdates: Record<string, string> = {};
+    if (existingOnlineMode === null) {
+      propsUpdates["online-mode"] = resolvedOnlineMode;
+    }
+    if (existingMotd === null && serverData.motd) {
+      propsUpdates["motd"] = String(serverData.motd);
+    }
+    const existingPort = await readServerPropertiesValue(serverData.id, "server-port");
+    if (existingPort === null && serverData.port) {
+      propsUpdates["server-port"] = String(serverData.port);
+    }
+    if (Object.keys(propsUpdates).length > 0) {
+      await ensureServerPropertiesKey(serverDir, propsUpdates);
+    }
+  }
+
   const envVars = [
     `TYPE=${serverType}`,
     `VERSION=${serverData.version}`,
@@ -241,23 +330,25 @@ export const createServerContainer = async (serverData: any, nodeId?: string) =>
     `SERVER_PORT=${serverData.port}`,
   ];
 
-  if (serverData.motd) {
-    envVars.push(`MOTD=${serverData.motd}`);
-  }
-
-  if (serverData.cracked) {
-    envVars.push(`ONLINE_MODE=false`);
-  } else if (serverData.cracked === false) {
-    envVars.push(`ONLINE_MODE=true`);
+  const resolvedMotd = existingMotd !== null ? existingMotd : serverData.motd;
+  if (resolvedMotd) {
+    envVars.push(`MOTD=${resolvedMotd}`);
   }
 
   if (!isProxy && !isCustomEgg) {
     envVars.push(
       `EULA=TRUE`,
+      `OVERRIDE_SERVER_PROPERTIES=false`,
+      `ONLINE_MODE=${resolvedOnlineMode}`,
       `ENABLE_RCON=true`,
       `RCON_PASSWORD=admin`,
       `JVM_OPTS=-DPaper.IgnoreWorldDataVersion=true`,
       `JVM_DD_OPTS=Paper.IgnoreWorldDataVersion=true,paper.ignoreWorldDataVersion=true`
+    );
+  } else if (isMcJava) {
+    envVars.push(
+      `OVERRIDE_SERVER_PROPERTIES=false`,
+      `ONLINE_MODE=${resolvedOnlineMode}`
     );
   }
 
@@ -286,6 +377,35 @@ export const createServerContainer = async (serverData: any, nodeId?: string) =>
     const isAlpine = img.toLowerCase().startsWith("alpine");
     const isLinuxDistro = isLinuxDistroServer;
 
+    const portSet = new Set<number>();
+    const mainPort = Number(serverData.port);
+    if (Number.isInteger(mainPort) && mainPort > 0 && mainPort <= 65535) {
+      portSet.add(mainPort);
+    }
+    if (Array.isArray(serverData.allocations)) {
+      for (const alloc of serverData.allocations) {
+        const p = Number(alloc?.port);
+        if (Number.isInteger(p) && p > 0 && p <= 65535) {
+          portSet.add(p);
+        }
+      }
+    }
+
+    const exposedPorts: Record<string, Record<string, never>> = {};
+    const portBindings: Record<string, Array<{ HostPort: string; HostIp?: string }>> = {};
+    for (const p of portSet) {
+      const allocObj = Array.isArray(serverData.allocations)
+        ? serverData.allocations.find((a: any) => Number(a?.port) === p)
+        : null;
+      const hostIp = allocObj?.ip && allocObj.ip !== "0.0.0.0" ? String(allocObj.ip) : undefined;
+      const tcpKey = `${p}/tcp`;
+      const udpKey = `${p}/udp`;
+      exposedPorts[tcpKey] = {};
+      exposedPorts[udpKey] = {};
+      portBindings[tcpKey] = [hostIp ? { HostPort: `${p}`, HostIp: hostIp } : { HostPort: `${p}` }];
+      portBindings[udpKey] = [hostIp ? { HostPort: `${p}`, HostIp: hostIp } : { HostPort: `${p}` }];
+    }
+
     const opts: any = {
       Image: img,
       name: `jtg-server-${serverData.id}`,
@@ -293,17 +413,9 @@ export const createServerContainer = async (serverData: any, nodeId?: string) =>
       OpenStdin: true,
       StdinOnce: false,
       Env: envVars,
-      ExposedPorts: {
-        [`${serverData.port}/tcp`]: {}
-      },
+      ExposedPorts: exposedPorts,
       HostConfig: {
-        PortBindings: {
-          [`${serverData.port}/tcp`]: [
-            {
-              HostPort: `${serverData.port}`
-            }
-          ]
-        },
+        PortBindings: portBindings,
         Binds: [`${serverDir}:${mountTarget}`]
       }
     };
@@ -394,7 +506,11 @@ CREATED="${new Date().toISOString()}"
           } else if (server.dockerImage?.includes("python") && !fs.existsSync(path.join(serverDir, "main.py"))) {
             await fs.writeFile(path.join(serverDir, "main.py"), `# Custom Python Egg Entrypoint\nimport time\nprint("Starting ${server.name} (${server.eggName || 'Python Bot'})...")\nprint("Running on port ${server.port}")\nwhile True:\n    time.sleep(15)\n    print("[Status] Python loop alive")\n`);
           } else if (!fs.existsSync(path.join(serverDir, "server.properties"))) {
-            await fs.writeFile(path.join(serverDir, "server.properties"), `server-port=${server.port}\nmotd=${server.motd || server.name}\nsoftware=${server.eggName || server.type}\nversion=${server.version}\n`);
+            const isCracked = server.cracked === true || server.cracked === "true";
+            await fs.writeFile(
+              path.join(serverDir, "server.properties"),
+              `server-port=${server.port}\nmotd=${server.motd || server.name}\nonline-mode=${isCracked ? "false" : "true"}\nsoftware=${server.eggName || server.type}\nversion=${server.version}\n`
+            );
           }
         } else if (["VELOCITY", "BUNGEECORD", "WATERFALL"].includes(type)) {
           const configName = type === "VELOCITY" ? "velocity.toml" : "config.yml";
@@ -405,7 +521,11 @@ CREATED="${new Date().toISOString()}"
         } else {
           const propsPath = path.join(serverDir, "server.properties");
           if (!fs.existsSync(propsPath)) {
-            await fs.writeFile(propsPath, "server-port=" + server.port + "\nmotd=" + (server.motd || "A Minecraft Server") + "\n");
+            const isCracked = server.cracked === true || server.cracked === "true";
+            await fs.writeFile(
+              propsPath,
+              `server-port=${server.port}\nmotd=${server.motd || "A Minecraft Server"}\nonline-mode=${isCracked ? "false" : "true"}\npvp=true\ndifficulty=normal\ngamemode=survival\nmax-players=20\nview-distance=10\n`
+            );
           }
         }
       }
@@ -514,6 +634,80 @@ export const restartContainer = async (containerId: string, nodeId?: string) => 
   }
   const container = docker.getContainer(containerId);
   await container.restart();
+};
+
+/**
+ * Ensures an existing Minecraft Java container has OVERRIDE_SERVER_PROPERTIES=false
+ * and matching ONLINE_MODE so restarts never reset user edits in server.properties.
+ */
+export const syncMinecraftContainerEnv = async (
+  server: any
+): Promise<{ containerId: string; recreated: boolean; cracked?: boolean }> => {
+  if (!server || !server.containerId || !isMinecraftJavaServer(server)) {
+    return { containerId: server?.containerId, recreated: false };
+  }
+
+  const fileOnlineMode = await readServerPropertiesValue(server.id, "online-mode");
+  const effectiveCracked =
+    fileOnlineMode !== null
+      ? fileOnlineMode.toLowerCase() === "false"
+      : (server.cracked === true || server.cracked === "true");
+  const desiredOnlineMode = effectiveCracked ? "false" : "true";
+
+  if (isSandbox) {
+    return { containerId: server.containerId, recreated: false, cracked: effectiveCracked };
+  }
+
+  try {
+    const docker = await getDocker(server.nodeId);
+    const container = docker.getContainer(server.containerId);
+    const info = await container.inspect();
+    const envList: string[] = Array.isArray(info?.Config?.Env) ? info.Config.Env : [];
+
+    const hasNoOverride = envList.some((e) => e.toUpperCase() === "OVERRIDE_SERVER_PROPERTIES=FALSE");
+    const onlineEnv = envList.find((e) => e.toUpperCase().startsWith("ONLINE_MODE="));
+    const currentOnlineMode = onlineEnv ? onlineEnv.split("=")[1]?.trim().toLowerCase() : null;
+
+    const existingBindings = info?.HostConfig?.PortBindings || {};
+    const expectedPorts = new Set<number>([Number(server.port)]);
+    if (Array.isArray(server.allocations)) {
+      for (const alloc of server.allocations) {
+        const p = Number(alloc?.port);
+        if (Number.isInteger(p) && p > 0 && p <= 65535) expectedPorts.add(p);
+      }
+    }
+    const missingPortBinding = Array.from(expectedPorts).some(
+      (p) => !existingBindings[`${p}/tcp`]
+    );
+
+    const needsRecreate = !hasNoOverride || currentOnlineMode !== desiredOnlineMode || missingPortBinding;
+    if (!needsRecreate) {
+      return { containerId: server.containerId, recreated: false, cracked: effectiveCracked };
+    }
+
+    // Recreate container safely while keeping all bind-mounted server files intact
+    const updatedServer = { ...server, cracked: effectiveCracked };
+    const existingMotd = await readServerPropertiesValue(server.id, "motd");
+    if (existingMotd !== null) {
+      updatedServer.motd = existingMotd;
+    }
+
+    console.log(
+      `Upgrading container env for ${server.id} (OVERRIDE_SERVER_PROPERTIES=false, ONLINE_MODE=${desiredOnlineMode})...`
+    );
+    if (info?.State?.Running) {
+      await stopContainer(server.containerId, server.nodeId).catch(() => {});
+    }
+    await deleteContainer(server.containerId, server.nodeId);
+    const newContainerId = await createServerContainer(updatedServer, server.nodeId);
+    return { containerId: newContainerId, recreated: true, cracked: effectiveCracked };
+  } catch (err: any) {
+    if (err?.statusCode === 404 || err?.message?.toLowerCase().includes("no such container")) {
+      return { containerId: server.containerId, recreated: false, cracked: effectiveCracked };
+    }
+    console.warn(`syncMinecraftContainerEnv skipped for ${server.id}:`, err?.message || err);
+    return { containerId: server.containerId, recreated: false, cracked: effectiveCracked };
+  }
 };
 
 export const deleteContainer = async (containerId: string, nodeId?: string) => {

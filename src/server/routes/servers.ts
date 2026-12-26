@@ -1,7 +1,7 @@
 import express from "express";
 import path from "path";
 import { requireAuth } from "../middleware/auth.js";
-import { getServers, createServer, getServer, deleteServer, startServer, stopServer, restartServer, changeServerVersion, getFiles, uploadFile, deleteFile, renameFile, saveFileContent, sendCommand, getServerStats, updateOwner, updateIpAlias, getBackups, createBackup, downloadBackup, deleteBackup, unzipFile, zipFiles, installPlugin, installMod, updateResources, updateSuspend , createFile, createDirectory, downloadFile, getInstalledPlugins, deleteInstalledPlugin } from "../controllers/servers.js";
+import { getServers, createServer, getServer, deleteServer, startServer, stopServer, restartServer, changeServerVersion, getFiles, uploadFile, deleteFile, renameFile, saveFileContent, sendCommand, getServerStats, updateOwner, updateIpAlias, getBackups, createBackup, downloadBackup, deleteBackup, unzipFile, zipFiles, installPlugin, installMod, updateResources, updateSuspend, createFile, createDirectory, downloadFile, getInstalledPlugins, deleteInstalledPlugin, getServerNetwork, updateAllocationLimit, addServerAllocation, updateAllocationNote, setPrimaryAllocation, deleteServerAllocation } from "../controllers/servers.js";
 import multer from "multer";
 
 const router = express.Router();
@@ -16,6 +16,14 @@ router.get("/:id/stats", getServerStats);
 router.delete("/:id", deleteServer);
 router.put("/:id/owner", updateOwner);
 router.put("/:id/ipalias", updateIpAlias);
+
+// Network allocations
+router.get("/:id/network", getServerNetwork);
+router.put("/:id/network/limit", updateAllocationLimit);
+router.post("/:id/network", addServerAllocation);
+router.put("/:id/network/:allocId/note", updateAllocationNote);
+router.post("/:id/network/:allocId/primary", setPrimaryAllocation);
+router.delete("/:id/network/:allocId", deleteServerAllocation);
 
 router.put("/:id/version", changeServerVersion);
 router.put("/:id/resources", updateResources);

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { readJSON, writeJSON } from "../services/db.js";
-import { createServerContainer, startContainer, stopContainer, restartContainer, deleteContainer, getContainerStatus, sendContainerCommand, attachContainerSocket, getContainerStats } from "../services/docker.js";
+import { createServerContainer, startContainer, stopContainer, restartContainer, deleteContainer, getContainerStatus, sendContainerCommand, attachContainerSocket, getContainerStats, syncMinecraftContainerEnv, ensureServerPropertiesKey } from "../services/docker.js";
 import { createSftpUser, deleteSftpUser } from "../services/sftp.js";
 import { logAudit } from "../services/auditLogger.js";
 import crypto from "crypto";
@@ -83,7 +83,7 @@ export const createServer = async (req: Request, res: Response) => {
   }
   const { 
     name, ram, port, version, theme, cpu, disk, owner, ipAlias, type, nodeId, motd, cracked, 
-    eggId, startupCommand, dockerImage, stopCommand, mountDir, customEgg,
+    eggId, startupCommand, dockerImage, stopCommand, mountDir, customEgg, allocationLimit,
     cpuModel, cpuVendor, vmUsername, vmPassword, vmHostname, osDistro, sshPort, guiMode, variables 
   } = req.body;
   if (!name || !ram || !port) {
@@ -111,6 +111,7 @@ export const createServer = async (req: Request, res: Response) => {
     cpu: cpu || 100,
     disk: disk || 10,
     port,
+    allocationLimit: Math.max(0, Math.floor(Number(allocationLimit) || 0)),
     ipAlias: ipAlias || "",
     nodeId: nodeId || "local",
     type: resolvedEgg ? (resolvedEgg.name || type) : (type || "PAPER"),
@@ -118,7 +119,7 @@ export const createServer = async (req: Request, res: Response) => {
     version: version || (resolvedEgg?.versions?.[0] || "1.21.1"),
     theme: theme || "default",
     motd: motd || "",
-    cracked: cracked || false,
+    cracked: cracked === true || cracked === "true",
     eggId: eggId || (resolvedEgg ? resolvedEgg.id : null),
     eggName: resolvedEgg ? resolvedEgg.name : null,
     customEgg: Boolean(customEgg || resolvedEgg),
@@ -287,7 +288,18 @@ export const startServer = async (req: Request, res: Response) => {
     try {
       const io = req.app.get("io");
       if (io) io.to(`server_${id}`).emit("clear_logs");
-      
+
+      const envSync = await syncMinecraftContainerEnv(server);
+      if (envSync.cracked !== undefined && server.cracked !== envSync.cracked) {
+        server.cracked = envSync.cracked;
+      }
+      if (envSync.recreated && envSync.containerId) {
+        server.containerId = envSync.containerId;
+      }
+      if (envSync.recreated || envSync.cracked !== undefined) {
+        await writeJSON("servers.json", servers);
+      }
+
       await startContainer(server.containerId, server.nodeId);
     } catch (startErr: any) {
       if (startErr.statusCode === 404 || (startErr.message && startErr.message.toLowerCase().includes("no such container"))) {
@@ -383,7 +395,20 @@ export const restartServer = async (req: Request, res: Response) => {
       const io = req.app.get("io");
       if (io) io.to(`server_${id}`).emit("clear_logs");
 
-      await restartContainer(server.containerId, server.nodeId);
+      const envSync = await syncMinecraftContainerEnv(server);
+      if (envSync.cracked !== undefined && server.cracked !== envSync.cracked) {
+        server.cracked = envSync.cracked;
+      }
+      if (envSync.recreated && envSync.containerId) {
+        server.containerId = envSync.containerId;
+        await writeJSON("servers.json", servers);
+        await startContainer(server.containerId, server.nodeId);
+      } else {
+        if (envSync.cracked !== undefined) {
+          await writeJSON("servers.json", servers);
+        }
+        await restartContainer(server.containerId, server.nodeId);
+      }
     } catch (startErr: any) {
       if (startErr.statusCode === 404 || (startErr.message && startErr.message.toLowerCase().includes("no such container"))) {
         console.log(`Container missing for server ${server.id}. Recreating...`);
@@ -776,6 +801,43 @@ export const saveFileContent = async (req: Request, res: Response) => {
 
   try {
     await fs.writeFile(targetPath, content, "utf-8");
+
+    // Keep servers.json cracked & motd fields synced whenever server.properties is saved
+    if (path.basename(String(filePath || "")).toLowerCase() === "server.properties" && typeof content === "string") {
+      try {
+        const servers = (await readJSON("servers.json")) || [];
+        const server = servers.find((s: any) => s.id === id);
+        if (server) {
+          let changed = false;
+          for (const rawLine of content.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line || line.startsWith("#")) continue;
+            const eqIdx = line.indexOf("=");
+            if (eqIdx === -1) continue;
+            const key = line.slice(0, eqIdx).trim().toLowerCase();
+            const val = line.slice(eqIdx + 1).trim();
+            if (key === "online-mode") {
+              const nextCracked = val.toLowerCase() === "false";
+              if (server.cracked !== nextCracked) {
+                server.cracked = nextCracked;
+                changed = true;
+              }
+            } else if (key === "motd") {
+              if (server.motd !== val) {
+                server.motd = val;
+                changed = true;
+              }
+            }
+          }
+          if (changed) {
+            await writeJSON("servers.json", servers);
+          }
+        }
+      } catch (syncErr) {
+        console.warn("Failed to sync server.properties metadata to servers.json:", syncErr);
+      }
+    }
+
     res.json({ success: true });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
@@ -1137,22 +1199,38 @@ export const installMod = async (req: Request, res: Response) => {
 export const updateResources = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { ram, cpu, disk } = req.body;
+    const { ram, cpu, disk, allocationLimit } = req.body;
     const servers = await readJSON("servers.json") || [];
     const server = servers.find((s: any) => s.id === id);
     if (!server) return res.status(404).json({ error: "Server not found" });
-    if ((req as any).user.role !== "admin") return res.status(403).json({ error: "Unauthorized" });
+    const role = (req as any).user?.role;
+    if (role !== "admin" && role !== "owner") return res.status(403).json({ error: "Unauthorized" });
 
-    server.ram = Number(ram);
-    server.cpu = Number(cpu);
-    server.disk = Number(disk);
+    const nextRam = ram !== undefined ? Number(ram) : Number(server.ram);
+    const nextCpu = cpu !== undefined ? Number(cpu) : Number(server.cpu);
+    const nextDisk = disk !== undefined ? Number(disk) : Number(server.disk);
+    const resourcesChanged =
+      nextRam !== Number(server.ram) ||
+      nextCpu !== Number(server.cpu) ||
+      nextDisk !== Number(server.disk);
+
+    server.ram = nextRam;
+    server.cpu = nextCpu;
+    server.disk = nextDisk;
+    if (allocationLimit !== undefined && allocationLimit !== null && String(allocationLimit).trim() !== "") {
+      const parsedLimit = Math.floor(Number(allocationLimit));
+      if (!Number.isFinite(parsedLimit) || parsedLimit < 0 || parsedLimit > 1000) {
+        return res.status(400).json({ error: "Allocation limit must be a whole number between 0 and 1000." });
+      }
+      server.allocationLimit = parsedLimit;
+    }
     await writeJSON("servers.json", servers);
 
-    // Stop container if running
-    if (server.containerId) {
-       try {
-         await stopContainer(server.containerId, server.nodeId);
-       } catch(e) {}
+    // Only stop container if compute resources (RAM/CPU/Disk) actually changed
+    if (resourcesChanged && server.containerId) {
+      try {
+        await stopContainer(server.containerId, server.nodeId);
+      } catch (e) {}
     }
 
     res.json(server);
@@ -1185,3 +1263,350 @@ export const updateSuspend = async (req: Request, res: Response) => {
     res.status(500).json({ error: "Failed to suspend server" });
   }
 };
+
+// --- Network Allocations ---
+
+const resolveServerHost = async (server: any, req: Request): Promise<string> => {
+  const alias = String(server?.ipAlias || "").trim();
+  if (alias) {
+    return alias.includes(":") ? alias.split(":")[0] : alias;
+  }
+  if (server?.nodeId && server.nodeId !== "local") {
+    const nodes = (await readJSON("nodes.json")) || [];
+    const node = nodes.find((n: any) => n.id === server.nodeId);
+    if (node?.ip) {
+      try {
+        return new URL(node.ip.startsWith("http") ? node.ip : `http://${node.ip}`).hostname;
+      } catch {
+        return String(node.ip).split(":")[0];
+      }
+    }
+  }
+  const reqHost = String(req.headers.host || "").split(":")[0].trim();
+  return reqHost || "0.0.0.0";
+};
+
+const ensureServerAllocations = (server: any): { allocations: any[]; changed: boolean } => {
+  let changed = false;
+  const primaryPort = Number(server.port) || 25565;
+  let allocations: any[] = Array.isArray(server.allocations) ? server.allocations : [];
+
+  if (allocations.length === 0) {
+    allocations = [
+      {
+        id: crypto.randomUUID(),
+        ip: "0.0.0.0",
+        port: primaryPort,
+        note: "",
+        primary: true,
+      },
+    ];
+    changed = true;
+  } else {
+    let hasPrimary = false;
+    allocations = allocations.map((a: any) => {
+      const normalized = {
+        id: a.id || crypto.randomUUID(),
+        ip: a.ip || "0.0.0.0",
+        port: Number(a.port) || primaryPort,
+        note: typeof a.note === "string" ? a.note : "",
+        primary: Boolean(a.primary),
+      };
+      if (normalized.primary && !hasPrimary) {
+        hasPrimary = true;
+      } else if (normalized.primary && hasPrimary) {
+        normalized.primary = false;
+        changed = true;
+      }
+      return normalized;
+    });
+    if (!hasPrimary) {
+      const match = allocations.find((a) => a.port === primaryPort);
+      if (match) match.primary = true;
+      else allocations[0].primary = true;
+      changed = true;
+    }
+  }
+
+  server.allocations = allocations;
+  return { allocations, changed };
+};
+
+const canManageServerNetwork = (user: any, server: any): boolean => {
+  if (!user || !server) return false;
+  if (user.role === "admin" || user.role === "owner") return true;
+  return server.owner === user.id || server.owner === user.username;
+};
+
+const getServerAllocationLimit = (server: any): number => {
+  const n = Number(server?.allocationLimit);
+  if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+  return 0;
+};
+
+const isAdminUser = (user: any): boolean => user?.role === "admin" || user?.role === "owner";
+
+const buildNetworkPayload = async (server: any, req: Request, user: any) => {
+  const host = await resolveServerHost(server, req);
+  const sorted = [...(server.allocations || [])].sort(
+    (a, b) => Number(b.primary) - Number(a.primary) || a.port - b.port
+  );
+  const allocationLimit = getServerAllocationLimit(server);
+  const extraCount = Math.max(0, sorted.length - 1);
+  const isAdmin = isAdminUser(user);
+  return {
+    host,
+    primaryPort: Number(server.port) || sorted.find((a) => a.primary)?.port || 25565,
+    allocationLimit,
+    extraCount,
+    canAssign: isAdmin || extraCount < allocationLimit,
+    isAdmin,
+    allocations: sorted,
+  };
+};
+
+export const getServerNetwork = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const user = (req as any).user;
+    const servers = (await readJSON("servers.json")) || [];
+    const server = servers.find((s: any) => s.id === id);
+    if (!server) return res.status(404).json({ error: "Server not found" });
+
+    const { changed } = ensureServerAllocations(server);
+    if (changed) {
+      await writeJSON("servers.json", servers);
+    }
+
+    res.json(await buildNetworkPayload(server, req, user));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to load network allocations" });
+  }
+};
+
+export const updateAllocationLimit = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const user = (req as any).user;
+    if (!isAdminUser(user)) {
+      return res.status(403).json({ error: "Only admins can change the allocation limit." });
+    }
+
+    const parsed = Math.floor(Number(req.body?.allocationLimit));
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1000) {
+      return res.status(400).json({ error: "Allocation limit must be a whole number between 0 and 1000." });
+    }
+
+    const servers = (await readJSON("servers.json")) || [];
+    const server = servers.find((s: any) => s.id === id);
+    if (!server) return res.status(404).json({ error: "Server not found" });
+
+    ensureServerAllocations(server);
+    server.allocationLimit = parsed;
+    await writeJSON("servers.json", servers);
+
+    res.json(await buildNetworkPayload(server, req, user));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to update allocation limit" });
+  }
+};
+
+export const addServerAllocation = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const user = (req as any).user;
+    const { port: requestedPort, ip, note } = req.body || {};
+
+    const servers = (await readJSON("servers.json")) || [];
+    const server = servers.find((s: any) => s.id === id);
+    if (!server) return res.status(404).json({ error: "Server not found" });
+    if (!canManageServerNetwork(user, server)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    ensureServerAllocations(server);
+
+    const allocationLimit = getServerAllocationLimit(server);
+    const extraCount = Math.max(0, server.allocations.length - 1);
+    if (!isAdminUser(user) && extraCount >= allocationLimit) {
+      return res.status(403).json({
+        error:
+          allocationLimit === 0
+            ? "No additional allocations are allowed for this server. Ask an admin to increase the allocation limit."
+            : `Allocation limit reached (${extraCount}/${allocationLimit} additional ports in use). Ask an admin to increase the limit.`,
+      });
+    }
+
+    // Collect every port already used across all servers
+    const usedPorts = new Set<number>();
+    for (const s of servers) {
+      const sp = Number(s.port);
+      if (Number.isInteger(sp) && sp > 0) usedPorts.add(sp);
+      if (Array.isArray(s.allocations)) {
+        for (const a of s.allocations) {
+          const ap = Number(a?.port);
+          if (Number.isInteger(ap) && ap > 0) usedPorts.add(ap);
+        }
+      }
+    }
+
+    let finalPort: number;
+    if (requestedPort !== undefined && requestedPort !== null && String(requestedPort).trim() !== "") {
+      finalPort = Number(requestedPort);
+      if (!Number.isInteger(finalPort) || finalPort < 1024 || finalPort > 65535) {
+        return res.status(400).json({ error: "Port must be a whole number between 1024 and 65535." });
+      }
+      if (usedPorts.has(finalPort)) {
+        return res.status(409).json({ error: `Port ${finalPort} is already assigned.` });
+      }
+    } else {
+      // Auto-select a free port starting from 19000
+      let candidate = 19004;
+      while (usedPorts.has(candidate) && candidate <= 65535) {
+        candidate += 1;
+      }
+      if (candidate > 65535) {
+        return res.status(409).json({ error: "No free ports available." });
+      }
+      finalPort = candidate;
+    }
+
+    const cleanIp = typeof ip === "string" && ip.trim() ? ip.trim() : "0.0.0.0";
+    const cleanNote = typeof note === "string" ? note.trim().slice(0, 120) : "";
+
+    const newAllocation = {
+      id: crypto.randomUUID(),
+      ip: cleanIp,
+      port: finalPort,
+      note: cleanNote,
+      primary: false,
+    };
+
+    server.allocations.push(newAllocation);
+    await writeJSON("servers.json", servers);
+
+    await logAudit({
+      req,
+      action: "NETWORK_ALLOCATION_ADD",
+      serverId: id,
+      serverName: server.name,
+      details: `Assigned port ${finalPort} (${cleanIp})`,
+      status: "success",
+    }).catch(() => {});
+
+    res.json({
+      allocation: newAllocation,
+      ...(await buildNetworkPayload(server, req, user)),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to assign allocation" });
+  }
+};
+
+export const updateAllocationNote = async (req: Request, res: Response) => {
+  try {
+    const { id, allocId } = req.params;
+    const user = (req as any).user;
+    const { note } = req.body || {};
+
+    const servers = (await readJSON("servers.json")) || [];
+    const server = servers.find((s: any) => s.id === id);
+    if (!server) return res.status(404).json({ error: "Server not found" });
+    if (!canManageServerNetwork(user, server)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    ensureServerAllocations(server);
+    const alloc = server.allocations.find((a: any) => a.id === allocId);
+    if (!alloc) return res.status(404).json({ error: "Allocation not found" });
+
+    alloc.note = typeof note === "string" ? note.trim().slice(0, 120) : "";
+    await writeJSON("servers.json", servers);
+
+    res.json(await buildNetworkPayload(server, req, user));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to update note" });
+  }
+};
+
+export const setPrimaryAllocation = async (req: Request, res: Response) => {
+  try {
+    const { id, allocId } = req.params;
+    const user = (req as any).user;
+
+    const servers = (await readJSON("servers.json")) || [];
+    const server = servers.find((s: any) => s.id === id);
+    if (!server) return res.status(404).json({ error: "Server not found" });
+    if (!canManageServerNetwork(user, server)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    ensureServerAllocations(server);
+    const target = server.allocations.find((a: any) => a.id === allocId);
+    if (!target) return res.status(404).json({ error: "Allocation not found" });
+
+    for (const a of server.allocations) {
+      a.primary = a.id === allocId;
+    }
+    server.port = Number(target.port);
+    await writeJSON("servers.json", servers);
+
+    // Sync server-port in server.properties if it already exists
+    const serverDir = path.join(process.cwd(), ".data", "servers", id);
+    const propsPath = path.join(serverDir, "server.properties");
+    if (await fs.pathExists(propsPath)) {
+      await ensureServerPropertiesKey(serverDir, { "server-port": String(target.port) }).catch(() => {});
+    }
+
+    await logAudit({
+      req,
+      action: "NETWORK_ALLOCATION_PRIMARY",
+      serverId: id,
+      serverName: server.name,
+      details: `Set primary port to ${target.port}`,
+      status: "success",
+    }).catch(() => {});
+
+    res.json(await buildNetworkPayload(server, req, user));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to update primary allocation" });
+  }
+};
+
+export const deleteServerAllocation = async (req: Request, res: Response) => {
+  try {
+    const { id, allocId } = req.params;
+    const user = (req as any).user;
+
+    const servers = (await readJSON("servers.json")) || [];
+    const server = servers.find((s: any) => s.id === id);
+    if (!server) return res.status(404).json({ error: "Server not found" });
+    if (!canManageServerNetwork(user, server)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    ensureServerAllocations(server);
+    const target = server.allocations.find((a: any) => a.id === allocId);
+    if (!target) return res.status(404).json({ error: "Allocation not found" });
+    if (target.primary) {
+      return res.status(400).json({ error: "Cannot release the primary allocation. Set another port as primary first." });
+    }
+
+    server.allocations = server.allocations.filter((a: any) => a.id !== allocId);
+    await writeJSON("servers.json", servers);
+
+    await logAudit({
+      req,
+      action: "NETWORK_ALLOCATION_DELETE",
+      serverId: id,
+      serverName: server.name,
+      details: `Released port ${target.port}`,
+      status: "success",
+    }).catch(() => {});
+
+    res.json(await buildNetworkPayload(server, req, user));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to release allocation" });
+  }
+};
+
